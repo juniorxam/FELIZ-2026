@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feliz 2026 - Júnior e Tayse</title>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: 'Garamond', serif; color: white; }
+        canvas { display: block; filter: contrast(110%) brightness(120%); }
+        
+        #ui {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center; z-index: 10; width: 90%;
+            pointer-events: none;
+        }
+
+        #countdown-box { pointer-events: auto; }
+
+        #timer-display { 
+            font-size: clamp(3rem, 10vw, 6rem); 
+            font-weight: bold; color: #d4af37;
+            text-shadow: 0 0 30px rgba(212, 175, 55, 0.4);
+            font-variant-numeric: tabular-nums;
+        }
+
+        button {
+            padding: 20px 50px; font-size: 1.2rem;
+            background: linear-gradient(145deg, #d4af37, #aa892f);
+            color: black; border: none; cursor: pointer;
+            border-radius: 5px; font-weight: bold;
+            transition: 0.5s; margin-top: 30px;
+            letter-spacing: 2px; text-transform: uppercase;
+        }
+
+        button:hover { transform: scale(1.05); box-shadow: 0 0 40px rgba(212, 175, 55, 0.6); }
+
+        #message-container { display: none; opacity: 0; transition: opacity 2s; }
+
+        h1 { 
+            font-size: clamp(2.5rem, 8vw, 5rem); margin: 0;
+            background: linear-gradient(to bottom, #fff 20%, #d4af37 100%);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 15px rgba(212,175,55,0.3));
+        }
+
+        .wishes { font-size: clamp(1.1rem, 4vw, 1.8rem); margin: 20px 0; opacity: 0.8; font-style: italic; }
+        .signature { 
+            font-size: clamp(1.5rem, 5vw, 2.5rem); color: #d4af37; 
+            display: block; margin-top: 30px; letter-spacing: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div id="countdown-box">
+            <div style="letter-spacing: 5px; opacity: 0.7;">CONTAGEM REGRESSIVA</div>
+            <div id="timer-display">00:00:00</div>
+            <button onclick="startShow()">Iniciar Experiência</button>
+        </div>
+        
+        <div id="message-container">
+            <h1>FELIZ 2026</h1>
+            <p class="wishes">Desejamos paz, proteção e prosperidade a você e sua familia.</p>
+            <span class="signature">Júnior & Tayse</span>
+        </div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let audioCtx, masterGain;
+        let showStarted = false;
+
+        // --- SISTEMA DE ÁUDIO HIGH-END ---
+        function initAudio() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = 0.6;
+            masterGain.connect(audioCtx.destination);
+        }
+
+        function playExplosion() {
+            if (!audioCtx) return;
+            
+            const now = audioCtx.currentTime;
+            
+            // 1. O "Punch" (Grave profundo)
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(40 + Math.random() * 20, now);
+            osc.frequency.exponentialRampToValueAtTime(1, now + 0.4);
+            g.gain.setValueAtTime(0.8, now);
+            g.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+            osc.connect(g); g.connect(masterGain);
+            osc.start(); osc.stop(now + 0.4);
+
+            // 2. O Estalo (Ruído de alta frequência)
+            const bufferSize = audioCtx.sampleRate * 1.5;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+            
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(1500, now);
+            filter.frequency.exponentialRampToValueAtTime(40, now + 0.6);
+            
+            const ng = audioCtx.createGain();
+            ng.gain.setValueAtTime(0.3, now);
+            ng.gain.exponentialRampToValueAtTime(0.01, now + 1.2);
+            
+            noise.connect(filter); filter.connect(ng); ng.connect(masterGain);
+            noise.start();
+        }
+
+        // --- ENGINE VISUAL ---
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        class Particle {
+            constructor(x, y, color, speed) {
+                this.x = x; this.y = y;
+                this.color = color;
+                const angle = Math.random() * Math.PI * 2;
+                const force = Math.random() * speed + 2;
+                this.vx = Math.cos(angle) * force;
+                this.vy = Math.sin(angle) * force;
+                this.alpha = 1;
+                this.decay = Math.random() * 0.01 + 0.008;
+                this.flicker = Math.random() > 0.8; // Efeito sparkle
+            }
+            update() {
+                this.vx *= 0.95; this.vy *= 0.95;
+                this.vy += 0.12; // Gravidade
+                this.x += this.vx; this.y += this.vy;
+                this.alpha -= this.decay;
+            }
+            draw() {
+                if (this.alpha <= 0) return;
+                ctx.globalAlpha = this.flicker ? Math.random() * this.alpha : this.alpha;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, Math.random() * 2 + 1, 0, Math.PI * 2);
+                ctx.fill();
+                // Glow
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = this.color;
+            }
+        }
+
+        let fireworks = [], particles = [];
+
+        function startShow() {
+            if (showStarted) return;
+            showStarted = true;
+            initAudio();
+            document.getElementById('countdown-box').style.display = 'none';
+            const msg = document.getElementById('message-container');
+            msg.style.display = 'block';
+            setTimeout(() => msg.style.opacity = 1, 100);
+            animate();
+        }
+
+        function animate() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.15)'; // Rastro persistente
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.shadowBlur = 0;
+
+            if (Math.random() < 0.05) {
+                const x = Math.random() * canvas.width;
+                const y = canvas.height;
+                const color = `hsl(${Math.random() * 360}, 100%, 70%)`;
+                fireworks.push({x, y, targetY: Math.random() * canvas.height * 0.5, color, sy: -8 - Math.random() * 4});
+            }
+
+            fireworks.forEach((f, i) => {
+                f.y += f.sy; f.sy += 0.1;
+                ctx.fillStyle = f.color;
+                ctx.fillRect(f.x, f.y, 2, 4);
+                if (f.sy >= 0 || f.y <= f.targetY) {
+                    playExplosion();
+                    for(let j=0; j<150; j++) particles.push(new Particle(f.x, f.y, f.color, 12));
+                    fireworks.splice(i, 1);
+                }
+            });
+
+            particles.forEach((p, i) => {
+                p.update(); p.draw();
+                if (p.alpha <= 0) particles.splice(i, 1);
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        function updateTimer() {
+            if (showStarted) return;
+            const target = new Date(`January 1, 2026 00:00:00`).getTime();
+            const now = new Date().getTime();
+            const diff = target - now;
+            if (diff <= 0) { startShow(); return; }
+            const h = Math.floor(diff / 36e5), m = Math.floor(diff % 36e5 / 6e4), s = Math.floor(diff % 6e4 / 1e3);
+            document.getElementById('timer-display').innerText = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+        setInterval(updateTimer, 1000);
+        updateTimer();
+    </script>
+</body>
+</html>
